@@ -8,6 +8,7 @@ import android.widget.ImageButton
 import android.widget.ProgressBar
 import android.widget.SeekBar
 import android.widget.TextView
+import android.widget.Toast
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
@@ -49,16 +50,33 @@ class RecordingAdapter(
      * Stops any currently playing audio and releases resources
      */
     fun stopPlayback() {
-        mediaPlayer?.apply {
-            if (isPlaying) {
-                stop()
+        try {
+            mediaPlayer?.let { player ->
+                if (player.isPlaying) {
+                    try {
+                        player.stop()
+                    } catch (e: Exception) {
+                        // Ignore stop errors
+                    }
+                }
+                try {
+                    player.release()
+                } catch (e: Exception) {
+                    // Ignore release errors
+                }
             }
-            release()
+        } catch (e: Exception) {
+            // Ignore any errors during cleanup
+        } finally {
+            mediaPlayer = null
+            currentlyPlayingId = null
+            currentPosition = 0
+            try {
+                notifyDataSetChanged()
+            } catch (e: Exception) {
+                // Ignore if adapter is detached
+            }
         }
-        mediaPlayer = null
-        currentlyPlayingId = null
-        currentPosition = 0
-        notifyDataSetChanged()
     }
     
     inner class RecordingViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
@@ -142,39 +160,107 @@ class RecordingAdapter(
             stopPlayback()
             
             try {
-                mediaPlayer = MediaPlayer().apply {
-                    setDataSource(itemView.context, recording.uri)
-                    prepare()
-                    start()
-                    
-                    setOnCompletionListener {
+                // Create new MediaPlayer instance
+                mediaPlayer = MediaPlayer()
+                
+                // Try multiple approaches to set data source
+                var dataSourceSet = false
+                var lastError = ""
+                
+                // Approach 1: Try file path
+                if (recording.filePath.isNotEmpty()) {
+                    try {
+                        mediaPlayer?.setDataSource(recording.filePath)
+                        dataSourceSet = true
+                    } catch (e: Exception) {
+                        lastError = "File path failed: ${e.message}"
+                    }
+                }
+                
+                // Approach 2: Try URI if file path didn't work
+                if (!dataSourceSet) {
+                    try {
+                        mediaPlayer?.setDataSource(itemView.context, recording.uri)
+                        dataSourceSet = true
+                        lastError = ""
+                    } catch (e: Exception) {
+                        lastError = "URI failed: ${e.message}"
+                    }
+                }
+                
+                // If we couldn't set data source, show error and stop
+                if (!dataSourceSet || mediaPlayer == null) {
+                    showPlaybackError("Unable to access recording: $lastError")
+                    stopPlayback()
+                    return
+                }
+                
+                // Use prepareAsync() for better performance and error handling
+                mediaPlayer?.setOnPreparedListener { mp ->
+                    try {
+                        mp.start()
+                        currentlyPlayingId = recording.id
+                        currentPosition = 0
+                        updateProgress(recording)
+                        notifyDataSetChanged()
+                    } catch (e: Exception) {
+                        showPlaybackError("Playback failed to start")
                         stopPlayback()
                     }
                 }
                 
-                currentlyPlayingId = recording.id
-                currentPosition = 0
+                mediaPlayer?.setOnCompletionListener {
+                    stopPlayback()
+                }
                 
-                // Start progress updates
-                updateProgress(recording)
+                mediaPlayer?.setOnErrorListener { _, what, extra ->
+                    showPlaybackError("Playback error: code=$what, extra=$extra")
+                    stopPlayback()
+                    true
+                }
                 
-                notifyDataSetChanged()
+                // Prepare asynchronously - this might fail, so we handle errors
+                try {
+                    mediaPlayer?.prepareAsync()
+                } catch (e: Exception) {
+                    showPlaybackError("Failed to prepare recording: ${e.message}")
+                    stopPlayback()
+                }
                 
             } catch (e: Exception) {
-                e.printStackTrace()
+                showPlaybackError("Failed to play recording: ${e.message}")
                 stopPlayback()
             }
         }
         
-        private fun togglePlayPause() {
-            mediaPlayer?.let { player ->
-                if (player.isPlaying) {
-                    player.pause()
-                    currentPosition = player.currentPosition
-                } else {
-                    player.start()
+        private fun showPlaybackError(message: String) {
+            try {
+                itemView.context.let { ctx ->
+                    Toast.makeText(ctx, message, Toast.LENGTH_SHORT).show()
                 }
-                notifyDataSetChanged()
+            } catch (e: Exception) {
+                // Ignore toast errors
+            }
+        }
+        
+        private fun togglePlayPause() {
+            try {
+                mediaPlayer?.let { player ->
+                    try {
+                        if (player.isPlaying) {
+                            player.pause()
+                            currentPosition = player.currentPosition
+                        } else {
+                            player.start()
+                        }
+                        notifyDataSetChanged()
+                    } catch (e: Exception) {
+                        showPlaybackError("Playback error")
+                        stopPlayback()
+                    }
+                }
+            } catch (e: Exception) {
+                stopPlayback()
             }
         }
         
@@ -182,23 +268,34 @@ class RecordingAdapter(
             val handler = android.os.Handler(android.os.Looper.getMainLooper())
             val updateRunnable = object : Runnable {
                 override fun run() {
-                    if (mediaPlayer != null && currentlyPlayingId == recording.id) {
-                        try {
-                            currentPosition = mediaPlayer!!.currentPosition
-                            progressBar.progress = currentPosition
-                            progressText.text = 
-                                "${TimeUtils.formatDuration(currentPosition.toLong())} / ${recording.getFormattedDuration()}"
-                            
-                            if (mediaPlayer!!.isPlaying) {
-                                handler.postDelayed(this, 100)
+                    try {
+                        if (mediaPlayer != null && currentlyPlayingId == recording.id) {
+                            try {
+                                currentPosition = mediaPlayer!!.currentPosition
+                                progressBar.progress = currentPosition
+                                progressText.text = 
+                                    "${TimeUtils.formatDuration(currentPosition.toLong())} / ${recording.getFormattedDuration()}"
+                                
+                                if (mediaPlayer!!.isPlaying) {
+                                    handler.postDelayed(this, 100)
+                                }
+                            } catch (e: Exception) {
+                                // MediaPlayer might have been released
+                                stopPlayback()
                             }
-                        } catch (e: Exception) {
-                            stopPlayback()
                         }
+                    } catch (e: Exception) {
+                        // Catch any other errors
+                        stopPlayback()
                     }
                 }
             }
-            handler.post(updateRunnable)
+            try {
+                handler.post(updateRunnable)
+            } catch (e: Exception) {
+                // Handler might not be valid
+                stopPlayback()
+            }
         }
     }
     

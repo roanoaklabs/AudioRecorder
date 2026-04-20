@@ -21,6 +21,14 @@ class RecordingRepository(private val context: Context) {
     companion object {
         private const val AUDIO_MIME_TYPE = "audio/mp4"
         private const val RECORDINGS_FOLDER = "Recordings"
+        
+        /**
+         * Constructs the full path to the Recordings directory
+         */
+        fun getRecordingsDirectoryPath(): String {
+            return Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC).absolutePath +
+                   File.separator + RECORDINGS_FOLDER + File.separator
+        }
     }
     
     /**
@@ -37,7 +45,7 @@ class RecordingRepository(private val context: Context) {
             MediaStore.Audio.Media.DURATION,
             MediaStore.Audio.Media.DATE_ADDED,
             MediaStore.Audio.Media.SIZE,
-            MediaStore.Audio.Media.RELATIVE_PATH
+            MediaStore.Audio.Media.DATA // File path - critical for reliable playback
         )
         
         // Query for files in the Recordings directory
@@ -58,6 +66,7 @@ class RecordingRepository(private val context: Context) {
             val durationColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
             val dateAddedColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
             val sizeColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.SIZE)
+            val dataColumn = cursor.getColumnIndex(MediaStore.Audio.Media.DATA)
             
             while (cursor.moveToNext()) {
                 val id = cursor.getLong(idColumn)
@@ -65,6 +74,18 @@ class RecordingRepository(private val context: Context) {
                 val duration = cursor.getLong(durationColumn)
                 val dateAdded = cursor.getLong(dateAddedColumn) * 1000 // Convert to milliseconds
                 val size = cursor.getLong(sizeColumn)
+                
+                // Get file path from MediaStore or construct it ourselves
+                var filePath = ""
+                if (dataColumn >= 0) {
+                    filePath = cursor.getString(dataColumn) ?: ""
+                }
+                
+                // If file path is empty or doesn't exist, construct it ourselves
+                if (filePath.isEmpty() || !File(filePath).exists()) {
+                    filePath = getRecordingsDirectoryPath() + name
+                }
+                
                 val contentUri = ContentUris.withAppendedId(collection, id)
                 
                 // Remove .m4a extension from display name if present
@@ -79,6 +100,7 @@ class RecordingRepository(private val context: Context) {
                         id = id,
                         name = displayName,
                         uri = contentUri,
+                        filePath = filePath,
                         duration = duration,
                         dateAdded = dateAdded,
                         size = size
@@ -88,6 +110,14 @@ class RecordingRepository(private val context: Context) {
         }
         
         recordings
+    }
+    
+    /**
+     * Finds a recording by its file path
+     */
+    suspend fun getRecordingByFilePath(filePath: String): Recording? = withContext(Dispatchers.IO) {
+        val recordings = getRecordings()
+        recordings.find { it.filePath == filePath }
     }
     
     /**

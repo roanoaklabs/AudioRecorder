@@ -124,6 +124,22 @@
                         app:iconSize="64dp"
                         app:iconPadding="16dp" />
 
+                    <!-- Pause/Resume Button -->
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/pauseButton"
+                        android:layout_width="80dp"
+                        android:layout_height="80dp"
+                        android:layout_marginTop="16dp"
+                        android:text="@string/pause"
+                        android:textSize="12sp"
+                        android:visibility="gone"
+                        app:cornerRadius="40dp"
+                        app:backgroundTint="@color/paused_orange"
+                        app:icon="@android:drawable/ic_media_pause"
+                        app:iconGravity="top"
+                        app:iconSize="32dp"
+                        app:iconPadding="8dp" />
+
                 </LinearLayout>
 
             </com.google.android.material.card.MaterialCardView>

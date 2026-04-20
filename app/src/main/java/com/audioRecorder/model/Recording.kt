@@ -9,6 +9,7 @@ data class Recording(
     val id: Long,
     val name: String,
     val uri: Uri,
+    val filePath: String, // Direct file path as fallback for playback
     val duration: Long, // Duration in milliseconds
     val dateAdded: Long, // Timestamp when recording was added
     val size: Long // File size in bytes

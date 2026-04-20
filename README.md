@@ -41,8 +41,9 @@ A complete Android audio recorder application built with Kotlin and modern Andro
 ### Error Handling
 - **Permission Management**: Clear UI for permission requests with re-request option
 - **Storage Error Handling**: Graceful handling of storage full scenarios
-- **Playback Error Handling**: User-friendly messages for corrupted or inaccessible files
+- **Playback Error Handling**: User-friendly messages for corrupted or inaccessible files with toast notifications
 - **Recording Error Handling**: Proper cleanup and error reporting for recording failures
+- **File Access Fallback**: Uses direct file path as fallback if MediaStore URI fails
 
 ## Project Structure
 
@@ -104,6 +105,16 @@ AudioRecorder/
 - Files stored in `Music/Recordings/` directory
 - MIME type: `audio/mp4`
 - Supports Android 13+ MediaStore API
+- **MediaScanner Registration**: After recording, files are scanned into MediaStore using `MediaScannerConnection.scanFile()` to ensure proper system integration
+- **Fallback File Path**: Recording data class includes direct file path for reliable playback access
+
+### User Feedback & Notifications
+- **Toast Messages**: User-friendly notifications for all operations:
+  - "Recording saved" - when recording completes successfully
+  - "Recording renamed" - after successful rename
+  - "Recording deleted" - after successful deletion
+  - Error messages for failures with helpful guidance
+- **Auto-refresh**: Recording list automatically updates after recording stops
 
 ### Permission Flow
 ```
@@ -229,6 +240,37 @@ AudioRecorder/
 3. **Waveform**: Visualizer uses amplitude sampling, not actual waveform
 4. **No Audio Quality Settings**: Fixed at 128kbps AAC
 
+## Recent Bug Fixes (v1.1)
+
+### Fixed: Recordings Not Appearing in List
+- **Issue**: Recordings saved to `Music/Recordings/` but not showing in app's recordings list
+- **Root Cause**: Files were created on filesystem but not registered with MediaStore database
+- **Fix**: Added `MediaScannerConnection.scanFile()` to scan files into MediaStore after recording stops
+- **Result**: Recordings now appear immediately in the app and are accessible to other apps
+
+### Fixed: Playback Crashing
+- **Issue**: Tapping play on recordings caused app to crash
+- **Root Cause**: MediaPlayer couldn't access files when using content URI
+- **Fix**: 
+  - Added file path field to Recording data class as fallback
+  - MediaPlayer now tries file path first, then falls back to content URI
+  - Added error listener with user-friendly toast message
+- **Result**: Playback works reliably with error messages if file is inaccessible
+
+### Fixed: List Not Auto-Refreshing
+- **Issue**: Had to force-close and reopen app to see new recordings
+- **Root Cause**: Recording list wasn't being refreshed after recording stopped
+- **Fix**: Added automatic `viewModel.loadRecordings()` call when recording state changes to idle
+- **Result**: List updates immediately after stopping recording
+
+### Improved: User Feedback
+- **Added Toast Messages**: Clear notifications for all operations:
+  - "Recording saved" - success confirmation
+  - "Recording renamed" - rename confirmation
+  - "Recording deleted" - deletion confirmation
+  - Error messages with helpful guidance
+- **Better Error Handling**: Playback errors show "Failed to play recording. File may be corrupted." with suggestion to re-record
+
 ## Future Enhancements
 
 - Audio quality selection (bitrate, format)
@@ -249,15 +291,17 @@ AudioRecorder/
 
 ### Files Not Showing
 - Grant READ_MEDIA_AUDIO permission
-- Check if files exist in Music/Recordings
-- Try refreshing the app
-- Check file manager for recordings
+- Check if files exist in Music/Recordings via file manager
+- Try refreshing the app (swipe app away from recent apps and reopen)
+- If files exist in file manager but not in app, try restarting the app
+- Check that you're using Android 13+ (API 33+)
 
 ### Playback Fails
-- File may be corrupted
+- File may be corrupted (toast message will appear)
 - Check file size (should be > 0 bytes)
 - Ensure file is in supported format (M4A/AAC)
 - Try deleting and re-recording
+- If playback repeatedly fails, the file may be corrupted - delete and record again
 
 ## License
 
@@ -269,5 +313,13 @@ Created as a demonstration of modern Android development practices with MVVM arc
 
 ## Version
 
-- **Current Version**: 1.0
+- **Current Version**: 1.1
 - **Last Updated**: March 21, 2026
+
+### Changelog
+- **v1.1** (2026-03-21): Bug fixes and user feedback improvements
+  - Fixed MediaStore registration for proper file visibility
+  - Fixed playback crashes with fallback mechanism
+  - Added auto-refresh for recording list
+  - Added toast notifications for user feedback
+- **v1.0** (2026-03-21): Initial release

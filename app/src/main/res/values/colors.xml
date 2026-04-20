@@ -9,6 +9,7 @@
     <color name="white">#FFFFFFFF</color>
     <color name="red">#FFFF0000</color>
     <color name="recording_red">#FFE53935</color>
+    <color name="paused_orange">#FFFF9800</color>
     <color name="waveform_color">#FF2196F3</color>
     <color name="background_light">#FFF5F5F5</color>
     <color name="text_primary">#FF212121</color>

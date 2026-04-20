@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.media.MediaScannerConnection
 import android.media.MediaRecorder
 import android.os.Binder
 import android.os.Build
@@ -33,6 +34,8 @@ class RecordingService : Service() {
         const val NOTIFICATION_ID = 1
         const val ACTION_START = "com.audioRecorder.START_RECORDING"
         const val ACTION_STOP = "com.audioRecorder.STOP_RECORDING"
+        const val ACTION_PAUSE = "com.audioRecorder.PAUSE_RECORDING"
+        const val ACTION_RESUME = "com.audioRecorder.RESUME_RECORDING"
         
         const val EXTRA_FILE_NAME = "file_name"
     }
@@ -45,6 +48,9 @@ class RecordingService : Service() {
     private val _isRecording = MutableStateFlow(false)
     val isRecording: StateFlow<Boolean> = _isRecording
     
+    private val _isPaused = MutableStateFlow(false)
+    val isPaused: StateFlow<Boolean> = _isPaused
+    
     private val _recordingDuration = MutableStateFlow(0L)
     val recordingDuration: StateFlow<Long> = _recordingDuration
     
@@ -53,6 +59,9 @@ class RecordingService : Service() {
     
     private val _currentFileName = MutableStateFlow("")
     val currentFileName: StateFlow<String> = _currentFileName
+    
+    private val _currentFilePath = MutableStateFlow("")
+    val currentFilePath: StateFlow<String> = _currentFilePath
     
     private var recordingStartTime = 0L
     private var pausedDuration = 0L
@@ -77,6 +86,12 @@ class RecordingService : Service() {
             }
             ACTION_STOP -> {
                 stopRecording()
+            }
+            ACTION_PAUSE -> {
+                pauseRecording()
+            }
+            ACTION_RESUME -> {
+                resumeRecording()
             }
         }
         return START_NOT_STICKY
@@ -169,6 +184,10 @@ class RecordingService : Service() {
             }
             
             _currentFileName.value = fileName
+            _currentFilePath.value = File(
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC),
+                "Recordings"
+            ).absolutePath + "/" + fileName
             _isRecording.value = true
             recordingStartTime = SystemClock.elapsedRealtime()
             pausedDuration = 0L
@@ -199,6 +218,8 @@ class RecordingService : Service() {
     fun stopRecording() {
         if (!_isRecording.value) return
         
+        val outputFilePath = getOutputFilePath()
+        
         try {
             recordingJob?.cancel()
             mediaRecorder?.apply {
@@ -207,7 +228,18 @@ class RecordingService : Service() {
             }
             mediaRecorder = null
             
+            // Scan the file into MediaStore so it appears in the system
+            if (outputFilePath.isNotEmpty()) {
+                MediaScannerConnection.scanFile(
+                    this,
+                    arrayOf(outputFilePath),
+                    arrayOf("audio/mp4"),
+                    null
+                )
+            }
+            
             _isRecording.value = false
+            _isPaused.value = false
             _recordingDuration.value = 0L
             _amplitude.value = 0
             
@@ -215,12 +247,65 @@ class RecordingService : Service() {
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             
+            // Add delay to ensure MediaScanner completes indexing
+            // This gives the system time to register the file in MediaStore
+            serviceScope.launch {
+                delay(2000) // Wait 2 seconds for MediaScanner to complete
+                _currentFilePath.value = "" // Clear after delay
+            }
+            
         } catch (e: Exception) {
             e.printStackTrace()
             _isRecording.value = false
+            _isPaused.value = false
             mediaRecorder?.release()
             mediaRecorder = null
         }
+    }
+    
+    /**
+     * Pauses the current recording
+     */
+    fun pauseRecording() {
+        if (!_isRecording.value || _isPaused.value) return
+        
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                mediaRecorder?.pause()
+                lastPauseTime = SystemClock.elapsedRealtime()
+                _isPaused.value = true
+                updateNotification()
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+    }
+    
+    /**
+     * Resumes a paused recording
+     */
+    fun resumeRecording() {
+        if (!_isRecording.value || !_isPaused.value) return
+        
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                mediaRecorder?.resume()
+                pausedDuration += SystemClock.elapsedRealtime() - lastPauseTime
+                _isPaused.value = false
+                updateNotification()
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+    }
+    
+    /**
+     * Updates the notification (used when pausing/resuming)
+     */
+    private fun updateNotification() {
+        val notification = createNotification()
+        val notificationManager = getSystemService(NotificationManager::class.java)
+        notificationManager.notify(NOTIFICATION_ID, notification)
     }
     
     /**

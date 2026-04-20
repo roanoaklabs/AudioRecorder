@@ -131,6 +131,14 @@ class MainActivity : AppCompatActivity() {
             }
         }
         
+        binding.pauseButton.setOnClickListener {
+            if (viewModel.recordingState.value is RecordingState.Paused) {
+                resumeRecording()
+            } else {
+                pauseRecording()
+            }
+        }
+        
         binding.grantPermissionButton.setOnClickListener {
             requestPermissions()
         }
@@ -174,17 +182,40 @@ class MainActivity : AppCompatActivity() {
      * Observes recording service state
      */
     private fun observeServiceState() {
+        var isInitialObservation = true
+        
         recordingService?.let { service ->
             lifecycleScope.launch {
                 service.isRecording.collectLatest { isRecording ->
-                    if (isRecording) {
+                    if (isInitialObservation) {
+                        isInitialObservation = false
+                        if (isRecording) {
+                            viewModel.setRecordingState(RecordingState.Recording)
+                            updateRecordingUI(true, service.isPaused.value)
+                        }
+                    } else if (isRecording) {
                         viewModel.setRecordingState(RecordingState.Recording)
-                        updateRecordingUI(true)
+                        updateRecordingUI(true, service.isPaused.value)
                     } else {
                         viewModel.setRecordingState(RecordingState.Idle)
                         updateRecordingUI(false)
-                        // Refresh recordings list when recording stops
+                        // Wait for MediaScanner to complete before loading recordings
+                        kotlinx.coroutines.delay(2500)
                         viewModel.loadRecordings()
+                        Toast.makeText(this@MainActivity, "Recording saved", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            
+            lifecycleScope.launch {
+                service.isPaused.collectLatest { isPaused ->
+                    if (service.isRecording.value) {
+                        if (isPaused) {
+                            viewModel.setRecordingState(RecordingState.Paused)
+                        } else {
+                            viewModel.setRecordingState(RecordingState.Recording)
+                        }
+                        updateRecordingUI(true, isPaused)
                     }
                 }
             }
@@ -206,18 +237,31 @@ class MainActivity : AppCompatActivity() {
     /**
      * Updates UI based on recording state
      */
-    private fun updateRecordingUI(isRecording: Boolean) {
+    private fun updateRecordingUI(isRecording: Boolean, isPaused: Boolean = false) {
         if (isRecording) {
             binding.recordButton.text = getString(R.string.stop)
-            binding.recordButton.setIconResource(android.R.drawable.ic_media_pause)
+            binding.recordButton.setIconResource(android.R.drawable.ic_menu_close_clear_cancel)
             binding.recordingIndicator.visibility = View.VISIBLE
             binding.waveformView.setRecording(true)
+            binding.pauseButton.visibility = View.VISIBLE
+            
+            if (isPaused) {
+                binding.pauseButton.text = getString(R.string.resume)
+                binding.pauseButton.setIconResource(android.R.drawable.ic_media_play)
+                binding.recordingIndicator.visibility = View.INVISIBLE
+                binding.waveformView.setRecording(false)
+            } else {
+                binding.pauseButton.text = getString(R.string.pause)
+                binding.pauseButton.setIconResource(android.R.drawable.ic_media_pause)
+            }
+            
             startRecordingAnimation()
         } else {
             binding.recordButton.text = getString(R.string.record)
             binding.recordButton.setIconResource(android.R.drawable.ic_btn_speak_now)
             binding.recordingIndicator.visibility = View.INVISIBLE
             binding.waveformView.setRecording(false)
+            binding.pauseButton.visibility = View.GONE
             stopRecordingAnimation()
             binding.timerText.text = "00:00"
         }
@@ -281,6 +325,20 @@ class MainActivity : AppCompatActivity() {
     }
     
     /**
+     * Pauses audio recording
+     */
+    private fun pauseRecording() {
+        recordingService?.pauseRecording()
+    }
+    
+    /**
+     * Resumes paused audio recording
+     */
+    private fun resumeRecording() {
+        recordingService?.resumeRecording()
+    }
+    
+    /**
      * Checks if required permissions are granted
      */
     private fun checkPermissions() {
@@ -340,6 +398,7 @@ class MainActivity : AppCompatActivity() {
                 val newName = editText.text.toString()
                 if (newName.isNotBlank()) {
                     viewModel.renameRecording(recording, newName)
+                    Toast.makeText(this, "Recording renamed", Toast.LENGTH_SHORT).show()
                 } else {
                     Toast.makeText(this, R.string.error_name_empty, Toast.LENGTH_SHORT).show()
                 }
@@ -361,6 +420,7 @@ class MainActivity : AppCompatActivity() {
             .setPositiveButton(R.string.delete) { dialog, _ ->
                 recordingAdapter.stopPlayback() // Stop playback before deletion
                 viewModel.deleteRecording(recording)
+                Toast.makeText(this, "Recording deleted", Toast.LENGTH_SHORT).show()
                 dialog.dismiss()
             }
             .setNegativeButton(R.string.cancel) { dialog, _ ->
