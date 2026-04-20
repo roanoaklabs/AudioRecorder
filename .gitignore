@@ -1,0 +1,127 @@
+# Built application files
+*.apk
+*.aab
+*.ap_
+*.aar
+
+# Files for the ART/Dalvik VM
+*.dex
+
+# Java class files
+*.class
+
+# Generated files
+bin/
+gen/
+out/
+build/
+.gradle/
+cbuild/
+
+# Gradle files
+.gradle/
+.gradleignore
+gradle-app.setting
+gradle-wrapper.jar
+gradle-wrapper.properties
+
+# Local configuration file (sdk path, etc.)
+local.properties
+*.local
+# Keep example files
+!local.properties.example
+*.properties
+
+# IDE/Android Studio
+# Covers JetBrains IDEs: IntelliJ, RubyMine, PhpStorm, AppCode, PyCharm, GoLand, Rider
+.idea/
+*.iml
+*.ipr
+*.iws
+.idea/workspace.xml
+.idea/tasks.xml
+.idea/gradle.xml
+.idea/assetWizardSettings.xml
+.idea/dictionaries
+.idea/libraries
+.idea/caches
+.idea/shelf
+
+# Android Studio - default
+captures/
+.externalNativeBuild
+.externalNativeBuild-dirs
+.cxx/
+*.log
+
+# Keystore files
+*.jks
+*.keystore
+!debug.keystore
+
+# Android Signing Config (keep)
+signing-configs/
+signing.properties
+
+# IntelliJ
+*.iml
+.idea/
+
+# Eclipse
+.classpath
+.project
+.settings/
+
+# NetBeans
+nbproject/private/
+build/
+nbbuild/
+dist/
+nbdist/
+.nb-gradle/
+
+# OS specific files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# Lint
+lint/intermediates/
+lint/generated/
+lint/outputs/
+lint/tmp/
+
+# ProGuard
+proguard/
+proguardLogs/
+*.mapping
+
+# APK Specific
+*.apk
+*.aab
+output.json
+
+# Debug
+debug.keystore
+*debug*.keystore
+
+# Crashlytics
+fabric.properties
+
+# Buck
+buck-out/
+.buckconfig
+
+# Fastlane
+fastlane/report.xml
+fastlane/Preview.html
+fastlane/screenshots
+fastlane/test_output
+fastlane/readme.md
+
+# Version control
+vcs.xml

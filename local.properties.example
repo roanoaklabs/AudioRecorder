@@ -1,0 +1,5 @@
+# Template for local.properties
+# Copy this file to local.properties and update the SDK path
+
+# Android SDK location (update this path for your system)
+sdk.dir=/path/to/your/Android/sdk
